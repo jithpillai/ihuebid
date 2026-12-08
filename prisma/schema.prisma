@@ -36,6 +36,20 @@ enum VerificationStatus {
   MANUAL_VERIFIED
 }
 
+enum DealerDomainKind {
+  PRIMARY
+  ALIAS
+  REDIRECT
+}
+
+enum DealerDomainStatus {
+  PENDING_DNS
+  VERIFIED
+  ACTIVE
+  FAILED
+  DISABLED
+}
+
 enum ListingStatus {
   DRAFT
   SCHEDULED
@@ -138,8 +152,36 @@ model UserProfile {
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  domains DealerDomain[]
 
   @@map("user_profiles")
+}
+
+// A custom public hostname mapped to a dealer's profile (white-label plan,
+// Phase 1: schema + onboarding only — hostname-based routing is Phase 2 and
+// does not exist yet; ACTIVE here just records that a platform admin has
+// signed off, nothing consumes it to render traffic yet). One hostname can
+// only ever belong to one profile (global @@unique on hostname, not scoped
+// to profileId) so a verified domain can never be reassigned to serve
+// another dealer's content.
+model DealerDomain {
+  id                   String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profileId            String              @map("profile_id") @db.Uuid
+  hostname             String              @unique @db.VarChar(253)
+  kind                 DealerDomainKind    @default(PRIMARY)
+  status               DealerDomainStatus  @default(PENDING_DNS)
+  verificationToken    String              @map("verification_token") @db.VarChar(64)
+  verifiedAt           DateTime?           @map("verified_at") @db.Timestamptz(3)
+  activatedAt          DateTime?           @map("activated_at") @db.Timestamptz(3)
+  lastVerificationError String?            @map("last_verification_error") @db.Text
+  lastCheckedAt        DateTime?           @map("last_checked_at") @db.Timestamptz(3)
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  profile UserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@map("dealer_domains")
 }
 
 // A person the account owner invited (by email) to co-manage everything under

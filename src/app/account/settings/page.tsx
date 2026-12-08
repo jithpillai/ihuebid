@@ -5,21 +5,34 @@ import { AvatarUploader } from "@/components/avatar-uploader";
 import { BannerUploader } from "@/components/banner-uploader";
 import { CollaboratorsCard } from "@/components/collaborators-card";
 import { DisplayNameForm } from "@/components/display-name-form";
+import { DomainCard } from "@/components/domain-card";
 import { EventNotificationEmailsForm } from "@/components/event-notification-emails-form";
 import { HandleForm } from "@/components/handle-form";
 import { ProfileDetailsForm } from "@/components/profile-details-form";
 import { listAccountCollaborators } from "@/server/account/collaborator-service";
+import { listDealerDomains, verificationRecordFor } from "@/server/account/domain-service";
 import { normalizeEventNotificationEmails, normalizeProfileLinks } from "@/server/account/profile-service";
 import { cloudinaryImageUrl } from "@/server/media/cloudinary";
 import { getCurrentSession } from "@/server/auth/session";
 
 export const metadata: Metadata = { title: "Account settings", robots: { index: false, follow: false } };
 
+function toDomainCardShape(domain: Awaited<ReturnType<typeof listDealerDomains>>[number]) {
+  return {
+    id: domain.id,
+    hostname: domain.hostname,
+    status: domain.status,
+    lastVerificationError: domain.lastVerificationError,
+    verificationRecord: verificationRecordFor(domain.hostname, domain.verificationToken),
+  };
+}
+
 export default async function AccountSettingsPage() {
   const session = await getCurrentSession();
   if (!session) redirect("/login?returnTo=/account/settings");
 
   const collaborators = await listAccountCollaborators(session.userId);
+  const domains = session.user.profile?.handle ? await listDealerDomains(session.userId, session) : [];
 
   const avatarUrl = session.user.profile?.avatarPublicId
     ? cloudinaryImageUrl({ publicId: session.user.profile.avatarPublicId, deliveryType: "authenticated" })
@@ -109,6 +122,19 @@ export default async function AccountSettingsPage() {
           <HandleForm initialHandle={session.user.profile?.handle ?? ""} />
         </div>
       </div>
+
+      {session.user.profile?.handle && (
+        <div className="mt-6 rounded-3xl border border-border bg-surface p-7 shadow-sm">
+          <h2 className="text-lg font-black text-fg">Custom domain</h2>
+          <p className="mt-1 text-sm text-muted-fg">
+            White-label (preview): connect your own domain so customers never see <span className="font-mono">bid.ihue.in</span>.
+            Routing isn&rsquo;t live yet — this reserves your domain and walks you through DNS verification ahead of launch.
+          </p>
+          <div className="mt-4">
+            <DomainCard initialDomain={domains[0] ? toDomainCardShape(domains[0]) : null} />
+          </div>
+        </div>
+      )}
     </section>
   );
 }
